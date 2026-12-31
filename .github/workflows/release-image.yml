@@ -1,0 +1,52 @@
+name: Release image
+
+# Gives the image build-image.yml pushed for this commit the tags that deploy
+# it. The build runs beside the tests rather than after them, so that nobody
+# waits for one and then the other; this runs when both have passed, and takes
+# seconds, since it only points new tags at what is already there.
+#
+#   jobs:
+#     test:
+#       uses: ./.github/workflows/ci.yml
+#     image:
+#       uses: jchevertonwynne/workflows/.github/workflows/build-image.yml@main
+#       with: { release: false }
+#     release:
+#       needs: [test, image]
+#       uses: jchevertonwynne/workflows/.github/workflows/release-image.yml@main
+
+on:
+  workflow_call:
+
+jobs:
+  release:
+    name: Tag for deploy
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # As build-image.yml has them. main moves only for main, so that running
+      # this by hand on a branch releases nothing: Flux looks for main-*.
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=main,enable={{is_default_branch}}
+            type=raw,value={{branch}}-{{sha}}-{{date 'YYYYMMDDHHmmss'}}
+
+      - env:
+          IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while read -r tag; do args+=(--tag "$tag"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$IMAGE"

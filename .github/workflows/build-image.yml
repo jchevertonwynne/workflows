@@ -26,6 +26,12 @@ on:
       context:
         type: string
         default: .
+      release:
+        description: >-
+          Whether to give the image the tags that deploy it. False leaves that
+          to release-image.yml, once whatever else has to pass has passed.
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -61,10 +67,13 @@ jobs:
           # The third exists because image automation must answer "which tag is
           # newest", and neither of the others can: a moving tag has no
           # ordering, and sha- tags sort lexically into nonsense.
+          #
+          # The first and third are what release-image.yml adds instead when
+          # release is false; keep the two files the same.
           tags: |
-            type=raw,value=main
+            type=raw,value=main,enable=${{ inputs.release }}
             type=sha,format=long
-            type=raw,value={{branch}}-{{sha}}-{{date 'YYYYMMDDHHmmss'}}
+            type=raw,value={{branch}}-{{sha}}-{{date 'YYYYMMDDHHmmss'}},enable=${{ inputs.release }}
 
       - uses: docker/build-push-action@v7
         with:
